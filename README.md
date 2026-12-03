@@ -34,7 +34,7 @@ Acesso: https://wevelinjacsuelen.github.io/uni-duni-tv
 
 **Listas.** Quero ver, Assistindo (só séries), Assistidos, Desisti e Não gostei, com Filmes e Séries separados como no Início.
 
-**Perfil.** Seus gêneros favoritos, os que você evita, os motivos pelos quais você desiste de séries, e backup: exporte seu perfil para um arquivo e importe em outro aparelho.
+**Perfil.** Estatísticas do mês, do ano e total (episódios, séries, filmes e tempo), Favoritos, Tempo de tela (últimos 7 dias e horários de pico) e Histórico em linhas horizontais, seus gêneros favoritos, os que você evita e por que você desiste. A engrenagem no topo abre as Configurações: backup (exportar e importar), chave do TMDB, variar a sugestão do dia, avaliar mais títulos e apagar avaliações.
 
 ## Privacidade
 

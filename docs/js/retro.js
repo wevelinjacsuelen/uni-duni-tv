@@ -120,5 +120,37 @@
     };
   }
 
-  UD.retro = { compute, years, missingRuntime, MESES, DIAS };
+
+  /* ---------- estatísticas do Perfil (qualquer período, sem o limite da retrospectiva) ---------- */
+  const dk = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  function stats(from, to) {
+    const list = S().log.filter(e => e.d && e.d >= from && e.d <= to).map(info).filter(Boolean);
+    const movies = new Set(), shows = new Set();
+    let eps = 0, minutes = 0, est = false;
+    list.forEach(x => {
+      if (x.type === "movie") movies.add(x.e.k); else { shows.add(x.e.k); eps += x.eps; }
+      minutes += x.minutes; if (!x.e.rt && !x.it.rt) est = true;
+    });
+    return { eps, shows: shows.size, movies: movies.size, minutes, est };
+  }
+  function screenTime() {
+    const days = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push({ d: dk(d), wd: d.getDay(), min: 0, today: i === 0 }); }
+    const idx = Object.fromEntries(days.map((x, n) => [x.d, n]));
+    const hours = { manha: 0, tarde: 0, noite: 0, madrugada: 0 };
+    const lim = new Date(); lim.setDate(lim.getDate() - 90); const limK = dk(lim);
+    S().log.forEach(e => {
+      const x = info(e); if (!x) return;
+      if (idx[e.d] !== undefined) days[idx[e.d]].min += x.minutes;
+      if (e.d >= limK) {
+        const t = new Date(e.ts);
+        if (!(t.getHours() === 12 && t.getMinutes() === 0 && t.getSeconds() === 0)) {
+          const h = t.getHours(); hours[h < 6 ? "madrugada" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite"] += x.minutes;
+        }
+      }
+    });
+    return { days, hours };
+  }
+
+  UD.retro = { compute, years, missingRuntime, stats, screenTime, MESES, DIAS };
 })();

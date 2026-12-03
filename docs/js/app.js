@@ -33,6 +33,7 @@
     down: I('<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>'),
     upload: I('<path d="M12 16V4M6 10l6-6 6 6M4 20h16"/>'),
     chev: I('<path d="M9 6l6 6-6 6"/>'),
+    gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
     sparkle: I('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
     refresh: I('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'),
     trash: I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
@@ -1753,58 +1754,102 @@
   /* =========================================================
      PERFIL
      ========================================================= */
+  /* ---------- componentes: linha horizontal (estilo Trakt) ---------- */
+  function hCard(it, o = {}) {
+    const rec = S.items[it.k] || it;
+    const meta = o.meta !== undefined ? o.meta : [it.year, it.type === "movie" && rec.rt ? fmtHM(rec.rt) : ""].filter(Boolean).join(" · ");
+    return `<button class="hcard" data-k="${it.k}"><span class="hc-img"><img src="${tmdb.img(it.poster, "w342")}" alt="" loading="lazy">${o.tag ? `<span class="hc-tag">${o.tag}</span>` : ""}</span><span class="hc-t">${esc(it.title)}</span><span class="hc-m">${meta}</span></button>`;
+  }
+  function hSection(id, title, cards, more) {
+    if (!cards.length) return "";
+    return `<section class="hsec" id="${id}"><div class="hhead">${more ? `<button class="hh-more" data-more="${id}">${title}${IC.chev}</button>` : `<h2>${title}</h2>`}</div><div class="hscroll">${cards.join("")}</div></section>`;
+  }
+  function bindH(root, items, refresh) {
+    $$(".hscroll", root).forEach(sc => { sc.onclick = e => { const b = e.target.closest(".hcard"); if (!b) return; const it = items.find(i => i.k === b.dataset.k); if (it) openDetail(it, { refresh }); }; });
+  }
+  const WD_ABR = ["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."];
+
+  function profileStatsHTML() {
+    const now = new Date(), y = now.getFullYear();
+    const per = U.pstat || "month";
+    const from = per === "month" ? `${y}-${pad2(now.getMonth() + 1)}-01` : per === "year" ? `${y}-01-01` : "0000-00-00";
+    const st = UD.retro.stats(from, "9999-12-31");
+    const lab = per === "month" ? cap(now.toLocaleDateString("pt-BR", { month: "long" })) : per === "year" ? String(y) : "Desde o começo";
+    return `<div class="pstat"><div class="pst-h"><b>${lab}</b><span>${[["month", "Mês"], ["year", "Ano"], ["all", "Total"]].map(([k, n]) => `<button data-per="${k}" class="${k === per ? "on" : ""}">${n}</button>`).join("")}</span></div>
+      <div class="pst-g"><div><b>${st.eps}</b><span>Episódios</span></div><div><b>${st.shows}</b><span>Séries</span></div><div><b>${st.movies}</b><span>Filmes</span></div><div><b>${st.minutes ? (st.est ? "≈" : "") + fmtHM(st.minutes) : "0min"}</b><span>Tempo</span></div></div></div>`;
+  }
+  function screenTimeHTML() {
+    const T = UD.retro.screenTime(), mx = Math.max(...T.days.map(d => d.min), 1);
+    const hs = [["manha", "Manhã"], ["tarde", "Tarde"], ["noite", "Noite"], ["madrugada", "Madrugada"]], hm = Math.max(...hs.map(([k]) => T.hours[k]), 1);
+    return `<section class="hsec"><div class="hhead"><h2>Tempo de tela</h2></div><div class="hscroll tt">
+      <div class="ttc"><div class="ttc-h">Últimos 7 dias</div><div class="ttbars">${T.days.map(d => `<div class="ttb ${d.today ? "today" : ""}" title="${fmtHM(d.min)}"><i style="height:${d.min ? Math.max(8, Math.round(d.min / mx * 100)) : 4}%"></i><span>${d.today ? "Hoje" : WD_ABR[d.wd]}</span></div>`).join("")}</div></div>
+      <div class="ttc"><div class="ttc-h">Horários de pico</div>${hs.map(([k, n]) => `<div class="tth"><span>${n}</span><div class="track"><div class="fill" style="width:${Math.round(T.hours[k] / hm * 100)}%"></div></div></div>`).join("")}</div></div></section>`;
+  }
+
   function renderProfile() {
-    const c = store.counts();
     const gb = engine.genreBars();
-    const last = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString("pt-BR") : "nunca";
+    const liked = Object.values(S.items).filter(i => i.status === "liked").sort((a, b) => b.at - a.at).slice(0, 20);
+    const hist = S.log.filter(e => S.items[e.k]).sort((a, b) => b.d.localeCompare(a.d) || b.ts - a.ts);
+    const seenK = new Set(), histItems = [];
+    for (const e of hist) { if (seenK.has(e.k)) continue; seenK.add(e.k); histItems.push(Object.assign({}, S.items[e.k], { _e: e })); if (histItems.length >= 20) break; }
+    const hcards = histItems.map(it => { const e = it._e; return hCard(it, { tag: dayLabel(e.d), meta: e.kind === "ep" ? `T${e.s} · E${e.e}` : e.kind === "season" ? `Temporada ${e.s}` : it.type === "tv" ? "Série completa" : "Filme" }); });
     screen.innerHTML = `
-      <div class="topbar">${WM}</div>
+      <div class="topbar">${WM}<span class="spacer"></span><button class="gear" id="gear" aria-label="Configurações">${IC.gear}</button></div>
       <h1 style="margin-bottom:14px">Meu perfil</h1>
-      <div class="stats">
-        <div class="stat"><b>${c.total}</b><span>Avaliados</span></div>
-        <div class="stat"><b>${c.want}</b><span>Quero ver</span></div>
-        <div class="stat"><b>${c.watched}</b><span>Assistidos</span></div>
-      </div>
+      ${profileStatsHTML()}
+      ${hSection("pFav", "Favoritos", liked.map(it => hCard(it)), true)}
+      ${screenTimeHTML()}
+      ${hSection("pHist", "Histórico", hcards, true)}
+      <div class="list" style="margin-top:6px">${retroCardHTML()}</div>
       <div class="section-h"><h2>Seus gêneros favoritos</h2></div>
       ${gb.pos.length ? `<div class="bars">${gb.pos.map(b => `<div class="bar"><span>${UD.GENRE_BY_KEY[b.k].e} ${UD.GENRE_BY_KEY[b.k].n}</span><div class="track"><div class="fill" style="width:${b.pct}%"></div></div><span class="pct">${b.pct}%</span></div>`).join("")}</div>
         <p class="note" style="text-align:left">100% é o gênero que você mais curte. Os outros são comparados a ele.</p>` : `<p class="muted">Avalie alguns títulos para ver seu gosto aqui.</p>`}
       ${gb.neg.length ? `<div class="section-h"><h3>Você costuma evitar</h3></div><div class="chips wrap">${gb.neg.map(k => `<span class="chip">${UD.GENRE_BY_KEY[k].e} ${UD.GENRE_BY_KEY[k].n}</span>`).join("")}</div>` : ""}
-
-      ${droppedHTML()}
-      <div class="list" style="margin-top:14px">${retroCardHTML()}</div>
-      <div class="section-h"><h2>Backup</h2></div>
-      <p class="muted small" style="margin:0">Seu perfil fica só neste celular. Se limpar os dados do navegador, ele some. Guarde um backup de vez em quando.</p>
-      <div class="backup-row">
-        <button class="btn" id="exp">${IC.down} Exportar</button>
-        <button class="btn" id="imp">${IC.upload} Importar</button>
-      </div>
-      <p class="note">Último backup: ${last}</p>
-      <input type="file" id="impF" accept="application/json,.json" class="hidden">
-
-      <div class="section-h"><h2>Configurações</h2></div>
-      <div class="list">
-        <button class="row-item" id="cVar" style="padding:14px 0"><span style="color:var(--amber)">${IC.sun}</span><div class="body"><h3>Variar a sugestão do dia</h3><div class="meta">${S.dailyVary ? "Ligado: seg a qui curto e no seu estilo, sex a dom mais ousado" : "Desligado: sempre a melhor para o seu gosto"}</div></div><span class="chev">${IC.chev}</span></button>
-        <button class="row-item" id="cKey" style="padding:14px 0"><span style="color:var(--amber)">${IC.key}</span><div class="body"><h3>Trocar chave do TMDB</h3></div><span class="chev">${IC.chev}</span></button>
-        <button class="row-item" id="cOb" style="padding:14px 0"><span style="color:var(--amber)">${IC.refresh}</span><div class="body"><h3>Avaliar mais títulos populares</h3><div class="meta">Volta para a tela da primeira vez</div></div><span class="chev">${IC.chev}</span></button>
-        <button class="row-item" id="cDel" style="padding:14px 0"><span style="color:var(--red)">${IC.trash}</span><div class="body"><h3 style="color:var(--red)">Apagar todas as avaliações</h3></div><span class="chev">${IC.chev}</span></button>
-      </div>
-      <div class="tmdb-credit">
-        <span>Dados e imagens do TMDB. Este app usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</span>
-      </div>
-      <p class="note">Uni Duni TV · versão ${UD.VERSION}</p>`;
-
+      ${droppedHTML()}`;
+    $("#gear").onclick = openSettings;
     $("#rtCard").onclick = () => openRetro();
-    $("#exp").onclick = exportBackup;
-    $("#imp").onclick = () => $("#impF").click();
-    $("#impF").onchange = importBackup;
-    $("#cVar").onclick = () => { S.dailyVary = !S.dailyVary; store.save(true); toast(S.dailyVary ? "Sugestão varia por dia da semana" : "Sugestão sem variação por dia"); renderProfile(); };
-    $("#cKey").onclick = renderWelcome;
-    $("#cOb").onclick = () => { U.ob.items = []; renderOnboarding(); };
-    $("#cDel").onclick = async () => {
-      if (await confirmBox("Apagar tudo?", "Todas as avaliações, listas e atalhos serão apagados deste celular. Faça um backup antes, se quiser guardar.", "Apagar", true)) {
-        store.reset(); U.deck = []; U.mode = null; U.ob.items = []; renderOnboarding();
-      }
+    $$(".pstat [data-per]").forEach(b => b.onclick = () => { U.pstat = b.dataset.per; renderProfile(); });
+    bindH(screen, liked.concat(histItems), renderProfile);
+    $$(".hh-more", screen).forEach(b => b.onclick = () => { U.listTab = b.dataset.more === "pFav" ? "watched" : "hist"; go("lists"); });
+  }
+
+  function openSettings() {
+    const ov = openOverlay(`<div class="sheet tall" id="setS"></div>`);
+    const sh = $("#setS", ov);
+    const draw = () => {
+      const last = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString("pt-BR") : "nunca";
+      sh.innerHTML = `<div class="grab"></div>
+        <h2>Configurações</h2>
+        <div class="section-h"><h3>Backup</h3></div>
+        <p class="muted small" style="margin:0">Seu perfil fica só neste celular. Se limpar os dados do navegador, ele some. Guarde um backup de vez em quando.</p>
+        <div class="backup-row">
+          <button class="btn" id="exp">${IC.down} Exportar</button>
+          <button class="btn" id="imp">${IC.upload} Importar</button>
+        </div>
+        <p class="note" id="lastBk">Último backup: ${last}</p>
+        <input type="file" id="impF" accept="application/json,.json" class="hidden">
+        <div class="section-h"><h3>Ajustes</h3></div>
+        <div class="list">
+          <button class="row-item" id="cVar" style="padding:14px 0"><span style="color:var(--amber)">${IC.sun}</span><div class="body"><h3>Variar a sugestão do dia</h3><div class="meta">${S.dailyVary ? "Ligado: seg a qui curto e no seu estilo, sex a dom mais ousado" : "Desligado: sempre a melhor para o seu gosto"}</div></div><span class="chev">${IC.chev}</span></button>
+          <button class="row-item" id="cKey" style="padding:14px 0"><span style="color:var(--amber)">${IC.key}</span><div class="body"><h3>Trocar chave do TMDB</h3></div><span class="chev">${IC.chev}</span></button>
+          <button class="row-item" id="cOb" style="padding:14px 0"><span style="color:var(--amber)">${IC.refresh}</span><div class="body"><h3>Avaliar mais títulos populares</h3><div class="meta">Volta para a tela da primeira vez</div></div><span class="chev">${IC.chev}</span></button>
+          <button class="row-item" id="cDel" style="padding:14px 0"><span style="color:var(--red)">${IC.trash}</span><div class="body"><h3 style="color:var(--red)">Apagar todas as avaliações</h3></div><span class="chev">${IC.chev}</span></button>
+        </div>
+        <div class="tmdb-credit"><span>Dados e imagens do TMDB. Este app usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</span></div>
+        <p class="note">Uni Duni TV · versão ${UD.VERSION}</p>`;
+      $("#exp").onclick = exportBackup;
+      $("#imp").onclick = () => $("#impF").click();
+      $("#impF").onchange = e => { importBackup(e); };
+      $("#cVar").onclick = () => { S.dailyVary = !S.dailyVary; store.save(true); toast(S.dailyVary ? "Sugestão varia por dia da semana" : "Sugestão sem variação por dia"); draw(); };
+      $("#cKey").onclick = () => { closeOverlay(); setTimeout(renderWelcome, 80); };
+      $("#cOb").onclick = () => { closeOverlay(); setTimeout(() => { U.ob.items = []; renderOnboarding(); }, 80); };
+      $("#cDel").onclick = async () => {
+        if (await confirmBox("Apagar tudo?", "Todas as avaliações, listas e atalhos serão apagados deste celular. Faça um backup antes, se quiser guardar.", "Apagar", true)) {
+          closeOverlay(); store.reset(); U.deck = []; U.mode = null; U.ob.items = []; setTimeout(renderOnboarding, 80);
+        }
+      };
     };
+    draw();
   }
 
   function droppedHTML() {
@@ -1828,7 +1873,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     S.lastBackup = Date.now(); S.sinceBackup = 0; store.save(true);
     toast("Backup salvo na pasta Downloads.");
-    if (U.tab === "profile") setTimeout(renderProfile, 50);
+    const lb = $("#lastBk"); if (lb) lb.textContent = "Último backup: " + new Date(S.lastBackup).toLocaleDateString("pt-BR");
   }
 
   function importBackup(e) {
@@ -2083,6 +2128,7 @@
 
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.14.0", t: ["Perfil reorganizado: estatísticas do mês, do ano e total, Favoritos, Tempo de tela (7 dias e horários de pico) e Histórico em linhas que rolam para o lado. Backup, chave do TMDB e demais ajustes foram para a engrenagem no canto de cima."] },
     { v: "1.13.0", t: ["Retrospectiva: botão Compartilhar em cada tela. Gera uma imagem em tamanho de Story, pronta para o Instagram, WhatsApp ou para salvar na galeria."] },
     { v: "1.12.0", t: ["Retrospectiva: um resumo bonito do seu ano em filmes e séries (tempo assistido, gêneros, mês campeão, maior maratona e mais). Ela começa a contar em 1º de janeiro de 2027 e fica em Perfil. Em dezembro, aparece também na tela Hoje."] },
     { v: "1.11.0", t: ["Lançamentos de séries agora mostram também estreias de novas temporadas (ex.: T3 estreia 05/12), das séries populares e das que você marcou."] },
@@ -2108,7 +2154,7 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.13.0";
+  UD.VERSION = "1.14.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();
