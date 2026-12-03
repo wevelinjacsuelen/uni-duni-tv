@@ -822,8 +822,10 @@
       <div class="topbar">${WM}</div>
       <h1>Sugestão de hoje</h1>
       <div class="muted" style="margin:2px 0 10px">${cap(new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))}</div>
+      ${retroHighlight()}
       <div id="streak"></div>
       <div id="tdBody"></div>`;
+    const rh = $(".retro-hi"); if (rh) rh.onclick = () => openRetro(+rh.dataset.y);
     const body = $("#tdBody");
     body.onclick = e => {
       const b = e.target.closest("[data-td]");
@@ -1769,6 +1771,7 @@
       ${gb.neg.length ? `<div class="section-h"><h3>Você costuma evitar</h3></div><div class="chips wrap">${gb.neg.map(k => `<span class="chip">${UD.GENRE_BY_KEY[k].e} ${UD.GENRE_BY_KEY[k].n}</span>`).join("")}</div>` : ""}
 
       ${droppedHTML()}
+      <div class="list" style="margin-top:14px">${retroCardHTML()}</div>
       <div class="section-h"><h2>Backup</h2></div>
       <p class="muted small" style="margin:0">Seu perfil fica só neste celular. Se limpar os dados do navegador, ele some. Guarde um backup de vez em quando.</p>
       <div class="backup-row">
@@ -1790,6 +1793,7 @@
       </div>
       <p class="note">Uni Duni TV · versão ${UD.VERSION}</p>`;
 
+    $("#rtCard").onclick = () => openRetro();
     $("#exp").onclick = exportBackup;
     $("#imp").onclick = () => $("#impF").click();
     $("#impF").onchange = importBackup;
@@ -1844,8 +1848,118 @@
     r.readAsText(file);
   }
 
+  /* ---------- retrospectiva ---------- */
+  const fmtHM = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h${r ? ` ${String(r).padStart(2, "0")}min` : ""}` : `${r}min`; };
+  const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const R_PER = { madrugada: ["Coruja da madrugada", "🦉", "de madrugada"], manha: ["Time da manhã", "🌅", "de manhã"], tarde: ["Time da tarde", "☀️", "à tarde"], noite: ["Noturna", "🌙", "à noite"] };
+
+  function retroCardHTML() {
+    const ys = UD.retro.years(), y = ys[ys.length - 1], now = new Date();
+    let title = "Retrospectiva", sub;
+    if (!y) {
+      const from = new Date(UD.RETRO_FROM + "T12:00:00").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+      sub = dayKey() < UD.RETRO_FROM ? `Começa a contar em ${from}. Tudo o que você assistir a partir daí entra.` : "Ainda sem nada neste ano. Marque o que assistir e ele aparece aqui.";
+    } else {
+      title = `Retrospectiva ${y}`;
+      sub = (y === now.getFullYear() && now.getMonth() < 11) ? "Parcial até hoje. A versão final fica pronta em dezembro." : "Pronta! Toque para ver o seu ano.";
+    }
+    return `<button class="row-item" id="rtCard" style="padding:14px 0"><span style="color:var(--amber)">${IC.clap || IC.flame}</span><div class="body"><h3>${title}</h3><div class="meta">${sub}</div></div><span class="chev">${IC.chev}</span></button>`;
+  }
+  function retroHighlight() {
+    const now = new Date(), m = now.getMonth();
+    if (!((m === 11 && now.getDate() >= 15) || m === 0)) return "";
+    const y = m === 0 ? now.getFullYear() - 1 : now.getFullYear();
+    if (!UD.retro.years().includes(y)) return "";
+    return `<button class="retro-hi" data-y="${y}"><b>Sua retrospectiva ${y} está pronta</b><span>Toque para ver o seu ano em filmes e séries</span></button>`;
+  }
+
+  async function openRetro(year) {
+    const ys = UD.retro.years();
+    year = year || ys[ys.length - 1];
+    if (!year) { toast(dayKey() < UD.RETRO_FROM ? "Ela começa a contar em 1º de janeiro de 2027." : "Ainda sem nada neste ano."); return; }
+    const ov = openOverlay(`<div class="rt" data-bg="0"><div class="rt-load"><div class="spinner"></div><p>Preparando sua retrospectiva...</p></div></div>`);
+    ov.classList.add("retro");
+    // completa a duração dos títulos que ainda não a têm
+    const miss = UD.retro.missingRuntime(year);
+    for (let i = 0; i < miss.length; i += 8) {
+      await Promise.all(miss.slice(i, i + 8).map(async it => {
+        try {
+          const d = await tmdb.details(it.type, it.id);
+          if (d && d.runtime) { S.items[it.k].rt = d.runtime; S.log.forEach(e => { if (e.k === it.k && !e.rt) e.rt = d.runtime; }); }
+        } catch (e) { /* usa o tempo médio */ }
+      }));
+    }
+    if (miss.length) store.save(true);
+    if (!document.body.contains(ov)) return;
+    const R = UD.retro.compute(year);
+    if (!R) { closeOverlay(); return; }
+    const slides = retroSlides(R);
+    let i = 0;
+    const root = $(".rt", ov);
+    const draw = () => {
+      const s = slides[i];
+      root.dataset.bg = s.bg;
+      root.innerHTML = `<div class="rt-bars">${slides.map((_, x) => `<i class="${x < i ? "done" : x === i ? "now" : ""}"></i>`).join("")}</div>
+        <button class="rt-x" aria-label="Fechar">${IC.x}</button>
+        <div class="rt-slide">${s.html}</div>
+        <div class="rt-tap l"></div><div class="rt-tap r"></div>`;
+      $(".rt-x", root).onclick = e => { e.stopPropagation(); closeOverlay(); };
+      $(".rt-tap.l", root).onclick = () => { if (i > 0) { i--; draw(); } };
+      $(".rt-tap.r", root).onclick = () => { if (i < slides.length - 1) { i++; draw(); } };
+      const again = $("#rtAgain", root); if (again) again.onclick = e => { e.stopPropagation(); i = 0; draw(); };
+      const done = $("#rtDone", root); if (done) done.onclick = e => { e.stopPropagation(); closeOverlay(); };
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        $$(".rt .fill, .rt .mcol i", root).forEach(el => el.classList.add("go"));
+        $$(".cnt", root).forEach(el => {
+          const to = +el.dataset.to, t0 = performance.now();
+          const step = t => { const p = Math.min(1, (t - t0) / 1100); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+          requestAnimationFrame(step);
+        });
+      }));
+    };
+    draw();
+  }
+
+  function retroSlides(R) {
+    const out = [];
+    const mes = R.bestMonth, hrs = R.minutes / 60, dias = R.minutes / 1440;
+    out.push({ bg: 0, html: `<div class="rt-k">Uni Duni TV apresenta</div><h1 class="rt-big">Sua<br>retrospectiva</h1><div class="rt-year">${R.year}</div><p class="rt-s">Um ano de filmes e séries. Toque para avançar.</p>` });
+    out.push({ bg: 1, html: `<div class="rt-k">Você passou</div><div class="rt-num"><span class="cnt" data-to="${Math.round(hrs)}">0</span><small>horas</small></div><p class="rt-s">${dias >= 1 ? `Isso dá ${dias.toFixed(1).replace(".", ",")} dias inteiros, sem dormir.` : "assistindo filmes e séries."} Você teve algo na tela em ${pl(R.daysActive, "dia", "dias")} do ano.</p>` });
+    const moviesMore = R.movieMin >= R.tvMin;
+    out.push({ bg: 2, html: `<div class="rt-k">No total</div>
+      <div class="rt-split"><div><b class="cnt" data-to="${R.movies}">0</b><span>${R.movies === 1 ? "filme" : "filmes"}</span></div><div><b class="cnt" data-to="${R.shows}">0</b><span>${R.shows === 1 ? "série" : "séries"}</span></div></div>
+      <p class="rt-s">${R.episodes ? `${pl(R.episodes, "episódio", "episódios")} no caminho. ` : ""}Você é ${moviesMore ? "mais time filme" : "mais time série"} 🍿</p>` });
+    if (R.genres.length) {
+      const g = UD.GENRE_BY_KEY[R.genres[0].k];
+      out.push({ bg: 3, html: `<div class="rt-k">Seu gênero do ano</div><div class="rt-emoji">${g.e}</div><h2 class="rt-h">${g.n}</h2>
+        <div class="bars rt-bars2">${R.genres.map(b => `<div class="bar"><span>${UD.GENRE_BY_KEY[b.k].e} ${UD.GENRE_BY_KEY[b.k].n}</span><div class="track"><div class="fill" style="--w:${b.pct}%"></div></div><span class="pct">${b.pct}%</span></div>`).join("")}</div>
+        <p class="rt-s">Parte do seu tempo por gênero.</p>` });
+    }
+    const maxM = Math.max(...R.byMonth) || 1;
+    out.push({ bg: 4, html: `<div class="rt-k">Seu mês campeão</div><h2 class="rt-h">${UD.retro.MESES[mes]}</h2>
+      <div class="mchart">${R.byMonth.map((v, x) => `<div class="mcol ${x === mes ? "top" : ""}"><i style="--h:${Math.max(4, Math.round((v / maxM) * 100))}%"></i><span>${UD.retro.MESES[x][0]}</span></div>`).join("")}</div>
+      <p class="rt-s">${fmtHM(R.byMonth[mes])} assistindo nesse mês.</p>` });
+    const bd = R.bestDay, bdate = new Date(bd.d + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    out.push({ bg: 5, html: `<div class="rt-k">Sua maior maratona</div><h2 class="rt-h">${fmtHM(bd.minutes)}</h2><div class="rt-date">${cap(bdate)}</div>
+      <div class="rt-list">${bd.items.slice(0, 4).map(x => `<div><img src="${tmdb.img(x.it.poster, "w154")}" alt=""><span><b>${esc(x.it.title)}</b>${x.eps ? `<small>${pl(x.eps, "episódio", "episódios")}</small>` : `<small>Filme</small>`}</span></div>`).join("")}</div>` });
+    const wd = UD.retro.DIAS[R.bestWeekday];
+    const per = R.hour ? R_PER[R.hour] : null;
+    out.push({ bg: 6, html: `<div class="rt-k">Seu dia favorito</div><h2 class="rt-h">${cap(wd)}</h2>
+      ${per ? `<div class="rt-emoji">${per[1]}</div><h3 class="rt-h2">${per[0]}</h3><p class="rt-s">Você marcou mais coisas ${per[2]}.</p>` : `<p class="rt-s">É quando você mais assiste.</p>`}` });
+    if (R.streak >= 2) out.push({ bg: 7, html: `<div class="rt-k">Sua maior sequência</div><div class="rt-emoji">🔥</div><div class="rt-num"><span class="cnt" data-to="${R.streak}">0</span><small>dias seguidos</small></div><p class="rt-s">Sem falhar um dia.</p>` });
+    if (R.topTitles.length) out.push({ bg: 8, html: `<div class="rt-k">Os que mais te prenderam</div>
+      <div class="rt-list big">${R.topTitles.map((x, n) => `<div><em>${n + 1}</em><img src="${tmdb.img(x.it.poster, "w154")}" alt=""><span><b>${esc(x.it.title)}</b><small>${fmtHM(x.minutes)}${x.eps ? ` · ${pl(x.eps, "episódio", "episódios")}` : ""}</small></span></div>`).join("")}</div>` });
+    if (R.liked.length) out.push({ bg: 9, html: `<div class="rt-k">Os que você amou</div>
+      <div class="rt-grid">${R.liked.map(x => `<img src="${tmdb.img(x.poster, "w185")}" alt="${esc(x.title)}">`).join("")}</div>
+      <p class="rt-s">${R.disliked ? `E ${pl(R.disliked, "que não te agradou", "que não te agradaram")}. ` : ""}${R.dropped ? `${pl(R.dropped, "largado no meio", "largados no meio")}.` : ""}</p>` });
+    out.push({ bg: 0, html: `<div class="rt-emoji">🎬</div><h2 class="rt-h">Até ${R.year + 1}!</h2><p class="rt-s">Que venham mais filmes, séries e maratonas.</p>
+      <button class="btn primary" id="rtAgain" style="margin-top:22px">Ver de novo</button><button class="btn ghost" id="rtDone" style="margin-top:10px">Fechar</button>` });
+    return out;
+  }
+
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.12.0", t: ["Retrospectiva: um resumo bonito do seu ano em filmes e séries (tempo assistido, gêneros, mês campeão, maior maratona e mais). Ela começa a contar em 1º de janeiro de 2027 e fica em Perfil. Em dezembro, aparece também na tela Hoje."] },
     { v: "1.11.0", t: ["Lançamentos de séries agora mostram também estreias de novas temporadas (ex.: T3 estreia 05/12), das séries populares e das que você marcou."] },
     { v: "1.10.0", t: ["Importar lista: em Listas, aba Quero ver, cole vários títulos de uma vez e eles entram em Quero ver."] },
     { v: "1.9.0", t: ["Nova aba Lançamentos: o que saiu nos últimos 45 dias e o que estreia nos próximos 120, com o streaming do Brasil e filtro por serviço."] },
@@ -1869,7 +1983,7 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.11.1";
+  UD.VERSION = "1.12.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();

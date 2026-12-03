@@ -1,9 +1,9 @@
 /* Uni Duni TV: guarda o app no celular para abrir rápido.
    Ao mudar qualquer arquivo do app, aumente a versão abaixo. */
-const VERSION = "udtv-1.11.1";
+const VERSION = "udtv-1.12.0";
 const SHELL = [
   "./", "index.html", "css/style.css", "manifest.webmanifest",
-  "js/data.js", "js/store.js", "js/tmdb.js", "js/engine.js", "js/app.js",
+  "js/data.js", "js/store.js", "js/tmdb.js", "js/engine.js", "js/retro.js", "js/app.js",
   "fonts/outfit.woff2", "icons/logo-tv.webp", "icons/icon-192.png", "icons/icon-512.png"
 ];
 const IMG_CACHE = "udtv-img";

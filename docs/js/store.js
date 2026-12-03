@@ -102,7 +102,7 @@
   /* ---- histórico ---- */
   function logWatch(it, o, date) {
     const when = date ? new Date(date + "T12:00:00") : new Date();
-    const e = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k: it.k, ts: when.getTime(), d: dk(when) }, o);
+    const e = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k: it.k, ts: when.getTime(), d: dk(when), rt: it.runtime || (S.items[it.k] && S.items[it.k].rt) || 0 }, o);
     S.log.push(e); save(); return e;
   }
   function unlog(pred) { S.log = S.log.filter(e => !pred(e)); save(); }
@@ -118,7 +118,7 @@
     else {
       S.items[it.k] = {
         k: it.k, id: it.id, type: it.type, title: it.title, poster: it.poster || null,
-        year: it.year || "", date: it.date || "", vote: it.vote || 0, genres: it.genres || [], status, at: Date.now()
+        year: it.year || "", date: it.date || "", vote: it.vote || 0, genres: it.genres || [], rt: it.runtime || (prev && prev.rt) || 0, status, at: Date.now()
       };
       if (status === "dropped" && reason) S.items[it.k].reason = reason;
       if (prev && prev.last) S.items[it.k].last = prev.last;
