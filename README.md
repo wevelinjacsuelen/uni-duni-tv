@@ -22,7 +22,7 @@ Acesso: https://wevelinjacsuelen.github.io/uni-duni-tv
 
 **Novidades.** Quando o app atualiza para uma versão nova, abre um banner com o que mudou. Ele só fecha quando você toca no X. Quem usa o app pela primeira vez não vê o banner.
 
-**Retrospectiva.** Resumo do ano em telas de história: horas assistidas, filmes e séries, gênero do ano, mês campeão, maior maratona, dia e horário favoritos, maior sequência, os que mais prenderam e os favoritos. Só conta o que for assistido a partir de 1º de janeiro de 2027 (usa o Histórico, então itens sem data não entram). Fica em Perfil e, de 15 de dezembro a janeiro, também aparece em Hoje.
+**Retrospectiva.** Resumo do ano em telas de história: horas assistidas, filmes e séries, gênero do ano, mês campeão, maior maratona, dia e horário favoritos, maior sequência, os que mais prenderam e os favoritos. Só conta o que for assistido a partir de 1º de janeiro de 2027 (usa o Histórico, então itens sem data não entram). Cada tela tem o botão Compartilhar, que gera uma imagem 1080x1920 (formato Story) para Instagram, WhatsApp ou galeria. Fica em Perfil e, de 15 de dezembro a janeiro, também aparece em Hoje.
 
 **Calendário.** Próximos episódios das séries que você acompanha e estreias dos filmes em "Quero ver".
 

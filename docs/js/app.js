@@ -1902,7 +1902,9 @@
       root.innerHTML = `<div class="rt-bars">${slides.map((_, x) => `<i class="${x < i ? "done" : x === i ? "now" : ""}"></i>`).join("")}</div>
         <button class="rt-x" aria-label="Fechar">${IC.x}</button>
         <div class="rt-slide">${s.html}</div>
-        <div class="rt-tap l"></div><div class="rt-tap r"></div>`;
+        <div class="rt-tap l"></div><div class="rt-tap r"></div>
+        <button class="rt-share">${IC.upload}<span>Compartilhar</span></button>`;
+      $(".rt-share", root).onclick = e => { e.stopPropagation(); shareStory(R, s.id, s.bg); };
       $(".rt-x", root).onclick = e => { e.stopPropagation(); closeOverlay(); };
       $(".rt-tap.l", root).onclick = () => { if (i > 0) { i--; draw(); } };
       $(".rt-tap.r", root).onclick = () => { if (i < slides.length - 1) { i++; draw(); } };
@@ -1923,42 +1925,165 @@
   function retroSlides(R) {
     const out = [];
     const mes = R.bestMonth, hrs = R.minutes / 60, dias = R.minutes / 1440;
-    out.push({ bg: 0, html: `<div class="rt-k">Uni Duni TV apresenta</div><h1 class="rt-big">Sua<br>retrospectiva</h1><div class="rt-year">${R.year}</div><p class="rt-s">Um ano de filmes e séries. Toque para avançar.</p>` });
-    out.push({ bg: 1, html: `<div class="rt-k">Você passou</div><div class="rt-num"><span class="cnt" data-to="${Math.round(hrs)}">0</span><small>horas</small></div><p class="rt-s">${dias >= 1 ? `Isso dá ${dias.toFixed(1).replace(".", ",")} dias inteiros, sem dormir.` : "assistindo filmes e séries."} Você teve algo na tela em ${pl(R.daysActive, "dia", "dias")} do ano.</p>` });
+    out.push({ id: "cover", bg: 0, html: `<div class="rt-k">Uni Duni TV apresenta</div><h1 class="rt-big">Sua<br>retrospectiva</h1><div class="rt-year">${R.year}</div><p class="rt-s">Um ano de filmes e séries. Toque para avançar.</p>` });
+    out.push({ id: "time", bg: 1, html: `<div class="rt-k">Você passou</div><div class="rt-num"><span class="cnt" data-to="${Math.round(hrs)}">0</span><small>horas</small></div><p class="rt-s">${dias >= 1 ? `Isso dá ${dias.toFixed(1).replace(".", ",")} dias inteiros, sem dormir.` : "assistindo filmes e séries."} Você teve algo na tela em ${pl(R.daysActive, "dia", "dias")} do ano.</p>` });
     const moviesMore = R.movieMin >= R.tvMin;
-    out.push({ bg: 2, html: `<div class="rt-k">No total</div>
+    out.push({ id: "split", bg: 2, html: `<div class="rt-k">No total</div>
       <div class="rt-split"><div><b class="cnt" data-to="${R.movies}">0</b><span>${R.movies === 1 ? "filme" : "filmes"}</span></div><div><b class="cnt" data-to="${R.shows}">0</b><span>${R.shows === 1 ? "série" : "séries"}</span></div></div>
       <p class="rt-s">${R.episodes ? `${pl(R.episodes, "episódio", "episódios")} no caminho. ` : ""}Você é ${moviesMore ? "mais time filme" : "mais time série"} 🍿</p>` });
     if (R.genres.length) {
       const g = UD.GENRE_BY_KEY[R.genres[0].k];
-      out.push({ bg: 3, html: `<div class="rt-k">Seu gênero do ano</div><div class="rt-emoji">${g.e}</div><h2 class="rt-h">${g.n}</h2>
+      out.push({ id: "genre", bg: 3, html: `<div class="rt-k">Seu gênero do ano</div><div class="rt-emoji">${g.e}</div><h2 class="rt-h">${g.n}</h2>
         <div class="bars rt-bars2">${R.genres.map(b => `<div class="bar"><span>${UD.GENRE_BY_KEY[b.k].e} ${UD.GENRE_BY_KEY[b.k].n}</span><div class="track"><div class="fill" style="--w:${b.pct}%"></div></div><span class="pct">${b.pct}%</span></div>`).join("")}</div>
         <p class="rt-s">Parte do seu tempo por gênero.</p>` });
     }
     const maxM = Math.max(...R.byMonth) || 1;
-    out.push({ bg: 4, html: `<div class="rt-k">Seu mês campeão</div><h2 class="rt-h">${UD.retro.MESES[mes]}</h2>
+    out.push({ id: "month", bg: 4, html: `<div class="rt-k">Seu mês campeão</div><h2 class="rt-h">${UD.retro.MESES[mes]}</h2>
       <div class="mchart">${R.byMonth.map((v, x) => `<div class="mcol ${x === mes ? "top" : ""}"><i style="--h:${Math.max(4, Math.round((v / maxM) * 100))}%"></i><span>${UD.retro.MESES[x][0]}</span></div>`).join("")}</div>
       <p class="rt-s">${fmtHM(R.byMonth[mes])} assistindo nesse mês.</p>` });
     const bd = R.bestDay, bdate = new Date(bd.d + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-    out.push({ bg: 5, html: `<div class="rt-k">Sua maior maratona</div><h2 class="rt-h">${fmtHM(bd.minutes)}</h2><div class="rt-date">${cap(bdate)}</div>
+    out.push({ id: "marathon", bg: 5, html: `<div class="rt-k">Sua maior maratona</div><h2 class="rt-h">${fmtHM(bd.minutes)}</h2><div class="rt-date">${cap(bdate)}</div>
       <div class="rt-list">${bd.items.slice(0, 4).map(x => `<div><img src="${tmdb.img(x.it.poster, "w154")}" alt=""><span><b>${esc(x.it.title)}</b>${x.eps ? `<small>${pl(x.eps, "episódio", "episódios")}</small>` : `<small>Filme</small>`}</span></div>`).join("")}</div>` });
     const wd = UD.retro.DIAS[R.bestWeekday];
     const per = R.hour ? R_PER[R.hour] : null;
-    out.push({ bg: 6, html: `<div class="rt-k">Seu dia favorito</div><h2 class="rt-h">${cap(wd)}</h2>
+    out.push({ id: "weekday", bg: 6, html: `<div class="rt-k">Seu dia favorito</div><h2 class="rt-h">${cap(wd)}</h2>
       ${per ? `<div class="rt-emoji">${per[1]}</div><h3 class="rt-h2">${per[0]}</h3><p class="rt-s">Você marcou mais coisas ${per[2]}.</p>` : `<p class="rt-s">É quando você mais assiste.</p>`}` });
-    if (R.streak >= 2) out.push({ bg: 7, html: `<div class="rt-k">Sua maior sequência</div><div class="rt-emoji">🔥</div><div class="rt-num"><span class="cnt" data-to="${R.streak}">0</span><small>dias seguidos</small></div><p class="rt-s">Sem falhar um dia.</p>` });
-    if (R.topTitles.length) out.push({ bg: 8, html: `<div class="rt-k">Os que mais te prenderam</div>
+    if (R.streak >= 2) out.push({ id: "streak", bg: 7, html: `<div class="rt-k">Sua maior sequência</div><div class="rt-emoji">🔥</div><div class="rt-num"><span class="cnt" data-to="${R.streak}">0</span><small>dias seguidos</small></div><p class="rt-s">Sem falhar um dia.</p>` });
+    if (R.topTitles.length) out.push({ id: "top", bg: 8, html: `<div class="rt-k">Os que mais te prenderam</div>
       <div class="rt-list big">${R.topTitles.map((x, n) => `<div><em>${n + 1}</em><img src="${tmdb.img(x.it.poster, "w154")}" alt=""><span><b>${esc(x.it.title)}</b><small>${fmtHM(x.minutes)}${x.eps ? ` · ${pl(x.eps, "episódio", "episódios")}` : ""}</small></span></div>`).join("")}</div>` });
-    if (R.liked.length) out.push({ bg: 9, html: `<div class="rt-k">Os que você amou</div>
+    if (R.liked.length) out.push({ id: "liked", bg: 9, html: `<div class="rt-k">Os que você amou</div>
       <div class="rt-grid">${R.liked.map(x => `<img src="${tmdb.img(x.poster, "w185")}" alt="${esc(x.title)}">`).join("")}</div>
       <p class="rt-s">${R.disliked ? `E ${pl(R.disliked, "que não te agradou", "que não te agradaram")}. ` : ""}${R.dropped ? `${pl(R.dropped, "largado no meio", "largados no meio")}.` : ""}</p>` });
-    out.push({ bg: 0, html: `<div class="rt-emoji">🎬</div><h2 class="rt-h">Até ${R.year + 1}!</h2><p class="rt-s">Que venham mais filmes, séries e maratonas.</p>
+    out.push({ id: "end", bg: 0, html: `<div class="rt-emoji">🎬</div><h2 class="rt-h">Até ${R.year + 1}!</h2><p class="rt-s">Que venham mais filmes, séries e maratonas.</p>
       <button class="btn primary" id="rtAgain" style="margin-top:22px">Ver de novo</button><button class="btn ghost" id="rtDone" style="margin-top:10px">Fechar</button>` });
     return out;
   }
 
+  /* ---------- imagem para compartilhar (1080x1920, formato Story) ---------- */
+  const ST_BG = [["#3b1d06", "#0a0a0c"], ["#7a2a00", "#1a0a02"], ["#0b3a52", "#05080c"], ["#4a1257", "#0b050d"], ["#124a2a", "#050c08"], ["#6b0f2a", "#0d0509"], ["#1c2a6b", "#05060d"], ["#7a3a00", "#120700"], ["#3d2a66", "#08060d"], ["#6b4a00", "#0d0900"]];
+  const loadImg = url => new Promise(res => {
+    if (!url) return res(null);
+    const im = new Image(); im.crossOrigin = "anonymous";
+    const t = setTimeout(() => res(null), 7000);
+    im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); };
+    im.src = url;
+  });
+  async function storyBlob(R, id, bgIdx) {
+    const W = 1080, H = 1920, AM = "#ffbf47", FONT = "Outfit, system-ui, sans-serif";
+    try { await Promise.all([document.fonts.load("700 80px Outfit"), document.fonts.load("400 40px Outfit")]); } catch (e) { /* usa a fonte do sistema */ }
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d");
+    const g = c.createLinearGradient(0, 0, W * .55, H); g.addColorStop(0, ST_BG[bgIdx][0]); g.addColorStop(1, ST_BG[bgIdx][1]);
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.textAlign = "center"; c.textBaseline = "alphabetic";
+    const T = (s, x, y, size, w = 400, col = "#fff") => { c.font = `${w} ${size}px ${FONT}`; c.fillStyle = col; c.fillText(s, x, y); };
+    const K = (s, y) => { c.letterSpacing = "7px"; T(s.toUpperCase(), W / 2, y, 40, 500, "rgba(255,255,255,.72)"); c.letterSpacing = "0px"; };
+    const wrap = (s, x, y, size, lh, maxW, col = "rgba(255,255,255,.88)") => {
+      c.font = `400 ${size}px ${FONT}`; c.fillStyle = col;
+      let line = "", yy = y;
+      s.split(" ").forEach(w => { const t = line ? line + " " + w : w; if (c.measureText(t).width > maxW && line) { c.fillText(line, x, yy); line = w; yy += lh; } else line = t; });
+      if (line) c.fillText(line, x, yy); return yy;
+    };
+    const rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
+    const poster = async (it, x, y, w, h) => {
+      const im = await loadImg(it.poster ? tmdb.img(it.poster, "w342") : null);
+      c.save(); rr(x, y, w, h, 18); c.clip();
+      if (im) { const s = Math.max(w / im.width, h / im.height); c.drawImage(im, x + (w - im.width * s) / 2, y + (h - im.height * s) / 2, im.width * s, im.height * s); }
+      else { c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(x, y, w, h); }
+      c.restore();
+    };
+    const trunc = (s, maxW, size, w) => { c.font = `${w} ${size}px ${FONT}`; if (c.measureText(s).width <= maxW) return s; while (s.length > 1 && c.measureText(s + "…").width > maxW) s = s.slice(0, -1); return s + "…"; };
+    const rows = async (list, y0, step, ph, big) => {
+      for (let n = 0; n < list.length; n++) {
+        const x = list[n], y = y0 + n * step;
+        c.fillStyle = "rgba(255,255,255,.09)"; rr(70, y, 940, step - 24, 30); c.fill();
+        let tx = 120;
+        if (big) { c.textAlign = "left"; T(String(n + 1), 105, y + (step - 24) / 2 + 28, 84, 800, AM); tx = 220; }
+        await poster(x.it, big ? 215 : 100, y + 12, ph * 2 / 3, ph);
+        const px = (big ? 215 : 100) + ph * 2 / 3 + 34;
+        c.textAlign = "left";
+        T(trunc(x.it.title, 1010 - px - 30, 52, 700), px, y + (step - 24) / 2 - 2, 52, 700);
+        const sub = big ? `${fmtHM(x.minutes)}${x.eps ? " · " + pl(x.eps, "episódio", "episódios") : ""}` : (x.eps ? pl(x.eps, "episódio", "episódios") : "Filme");
+        T(sub, px, y + (step - 24) / 2 + 56, 40, 400, "rgba(255,255,255,.72)");
+        c.textAlign = "center";
+      }
+    };
+    const fit = (str, size, w, maxW) => { while (size > 60) { c.font = `${w} ${size}px ${FONT}`; if (c.measureText(str).width <= maxW) break; size -= 6; } return size; };
+    const hrs = R.minutes / 60, dias = R.minutes / 1440;
+    if (id === "cover") {
+      K("Uni Duni TV apresenta", 640); T("Sua", W / 2, 840, 160, 700); T("retrospectiva", W / 2, 1000, fit("retrospectiva", 160, 700, 940), 700);
+      const yg = c.createLinearGradient(0, 1100, 0, 1380); yg.addColorStop(0, AM); yg.addColorStop(1, "#e07b0c");
+      T(String(R.year), W / 2, 1360, 300, 800, yg); T("Um ano de filmes e séries", W / 2, 1500, 52, 400, "rgba(255,255,255,.85)");
+    } else if (id === "time") {
+      K("Você passou", 620); T(String(Math.round(hrs)), W / 2, 1060, 440, 800, AM); T("horas", W / 2, 1190, 100, 500);
+      wrap(`${dias >= 1 ? `Isso dá ${dias.toFixed(1).replace(".", ",")} dias inteiros, sem dormir. ` : ""}Você teve algo na tela em ${pl(R.daysActive, "dia", "dias")} do ano.`, W / 2, 1340, 54, 74, 800);
+    } else if (id === "split") {
+      K("No total", 640);
+      T(String(R.movies), 300, 1000, 320, 800, AM); T(R.movies === 1 ? "filme" : "filmes", 300, 1110, 78);
+      T(String(R.shows), 780, 1000, 320, 800, AM); T(R.shows === 1 ? "série" : "séries", 780, 1110, 78);
+      wrap(`${R.episodes ? pl(R.episodes, "episódio", "episódios") + " no caminho. " : ""}Você é ${R.movieMin >= R.tvMin ? "mais time filme" : "mais time série"} 🍿`, W / 2, 1290, 56, 76, 800);
+    } else if (id === "genre") {
+      const gn = UD.GENRE_BY_KEY[R.genres[0].k];
+      K("Seu gênero do ano", 470); T(gn.e, W / 2, 700, 230); T(gn.n, W / 2, 860, fit(gn.n, 130, 700, 940), 700);
+      R.genres.forEach((b, n) => {
+        const y = 980 + n * 150, g2 = UD.GENRE_BY_KEY[b.k];
+        c.textAlign = "left"; T(`${g2.e} ${g2.n}`, 90, y, 50, 500); c.textAlign = "right"; T(b.pct + "%", 990, y, 50, 700, AM);
+        c.fillStyle = "rgba(255,255,255,.16)"; rr(90, y + 24, 900, 26, 13); c.fill();
+        c.fillStyle = AM; rr(90, y + 24, Math.max(26, 900 * b.pct / 100), 26, 13); c.fill(); c.textAlign = "center";
+      });
+      T("Parte do seu tempo por gênero", W / 2, 1780, 42, 400, "rgba(255,255,255,.7)");
+    } else if (id === "month") {
+      K("Seu mês campeão", 520); T(UD.retro.MESES[R.bestMonth], W / 2, 700, 190, 700);
+      const mx = Math.max(...R.byMonth) || 1, bw = 62, gap = 14, x0 = (W - (12 * bw + 11 * gap)) / 2;
+      R.byMonth.forEach((v, n) => {
+        const h = Math.max(10, Math.round(v / mx * 560)), x = x0 + n * (bw + gap), top = n === R.bestMonth;
+        c.fillStyle = top ? AM : "rgba(255,255,255,.35)"; rr(x, 1420 - h, bw, h, 12); c.fill();
+        T(UD.retro.MESES[n][0], x + bw / 2, 1480, 38, top ? 800 : 400, top ? AM : "rgba(255,255,255,.7)");
+      });
+      T(`${fmtHM(R.byMonth[R.bestMonth])} assistindo nesse mês`, W / 2, 1620, 54, 400, "rgba(255,255,255,.88)");
+    } else if (id === "marathon") {
+      const bd = R.bestDay;
+      K("Sua maior maratona", 360); T(fmtHM(bd.minutes), W / 2, 560, 200, 800); T(cap(new Date(bd.d + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })), W / 2, 660, 56, 400, "rgba(255,255,255,.85)");
+      await rows(bd.items.slice(0, 4), 760, 250, 200, false);
+    } else if (id === "weekday") {
+      const per = R.hour ? R_PER[R.hour] : null;
+      K("Seu dia favorito", 560); T(cap(UD.retro.DIAS[R.bestWeekday]), W / 2, 760, 150, 700);
+      if (per) { T(per[1], W / 2, 1040, 230); T(per[0], W / 2, 1180, 84, 700); T(`Você marcou mais coisas ${per[2]}`, W / 2, 1290, 54, 400, "rgba(255,255,255,.85)"); }
+      else T("É quando você mais assiste", W / 2, 900, 56, 400, "rgba(255,255,255,.85)");
+    } else if (id === "streak") {
+      K("Sua maior sequência", 520); T("🔥", W / 2, 780, 260); T(String(R.streak), W / 2, 1150, 400, 800, AM); T("dias seguidos", W / 2, 1270, 90, 500); T("Sem falhar um dia", W / 2, 1390, 54, 400, "rgba(255,255,255,.85)");
+    } else if (id === "top") {
+      K("Os que mais te prenderam", 330); await rows(R.topTitles, 420, 262, 220, true);
+    } else if (id === "liked") {
+      K("Os que você amou", 330);
+      const pw = 260, ph = 390, gp = 28, x0 = (W - (3 * pw + 2 * gp)) / 2;
+      for (let n = 0; n < R.liked.length; n++) await poster(R.liked[n], x0 + (n % 3) * (pw + gp), 420 + Math.floor(n / 3) * (ph + gp), pw, ph);
+      const extra = `${R.disliked ? `E ${pl(R.disliked, "que não te agradou", "que não te agradaram")}. ` : ""}${R.dropped ? pl(R.dropped, "largado no meio", "largados no meio") + "." : ""}`;
+      if (extra.trim()) T(extra.trim(), W / 2, 1760, 46, 400, "rgba(255,255,255,.8)");
+    } else {
+      T("🎬", W / 2, 900, 260); T(`Até ${R.year + 1}!`, W / 2, 1100, 170, 700); wrap("Que venham mais filmes, séries e maratonas.", W / 2, 1230, 56, 76, 800);
+    }
+    c.textAlign = "center"; c.letterSpacing = "4px"; T("UNI DUNI TV · RETROSPECTIVA " + R.year, W / 2, 1830, 32, 500, "rgba(255,255,255,.5)"); c.letterSpacing = "0px";
+    return await new Promise(res => cv.toBlob(res, "image/png"));
+  }
+  async function shareStory(R, id, bgIdx) {
+    toast("Gerando a imagem...");
+    let blob;
+    try { blob = await storyBlob(R, id, bgIdx); } catch (e) { toast("Não consegui gerar a imagem."); return; }
+    if (!blob) { toast("Não consegui gerar a imagem."); return; }
+    const file = new File([blob], `retrospectiva-${R.year}-${id}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `Minha retrospectiva ${R.year}` }); hideToast(); return; }
+      catch (e) { if (e && e.name === "AbortError") { hideToast(); return; } }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Imagem salva em Downloads.");
+  }
+
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.13.0", t: ["Retrospectiva: botão Compartilhar em cada tela. Gera uma imagem em tamanho de Story, pronta para o Instagram, WhatsApp ou para salvar na galeria."] },
     { v: "1.12.0", t: ["Retrospectiva: um resumo bonito do seu ano em filmes e séries (tempo assistido, gêneros, mês campeão, maior maratona e mais). Ela começa a contar em 1º de janeiro de 2027 e fica em Perfil. Em dezembro, aparece também na tela Hoje."] },
     { v: "1.11.0", t: ["Lançamentos de séries agora mostram também estreias de novas temporadas (ex.: T3 estreia 05/12), das séries populares e das que você marcou."] },
     { v: "1.10.0", t: ["Importar lista: em Listas, aba Quero ver, cole vários títulos de uma vez e eles entram em Quero ver."] },
@@ -1983,7 +2108,7 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.12.0";
+  UD.VERSION = "1.13.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();
