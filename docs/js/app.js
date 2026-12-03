@@ -257,7 +257,7 @@
       try {
         await tmdb.get("/configuration", {}, { key, noCache: true });
         S.apiKey = key; store.save(true);
-        S.onboarded ? go("home") : renderOnboarding();
+        S.onboarded ? go("today") : renderOnboarding();
       } catch (e) {
         err.textContent = e.status === 401 ? "Essa chave não funcionou. Confira se copiou inteira." : e.message;
       } finally { goBtn.disabled = false; }
@@ -819,20 +819,29 @@
   }
 
   function renderToday() {
+    U.mf = U.mf || "all";
     screen.innerHTML = `
       <div class="topbar">${WM}</div>
-      <h1>Sugestão de hoje</h1>
+      <h1>Início</h1>
       <div class="muted" style="margin:2px 0 10px">${cap(new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))}</div>
+      <div class="chips" id="mf">${[["all", "Tudo"], ["tv", "Séries"], ["movie", "Filmes"]].map(([k, n]) => `<button class="chip ${U.mf === k ? "on" : ""}" data-mf="${k}">${n}</button>`).join("")}</div>
       ${retroHighlight()}
       <div id="streak"></div>
       <div id="tdBody"></div>`;
     const rh = $(".retro-hi"); if (rh) rh.onclick = () => openRetro(+rh.dataset.y);
+    $("#mf").onclick = e => { const b = e.target.closest("[data-mf]"); if (!b) return; U.mf = b.dataset.mf; $$("#mf .chip").forEach(c => c.classList.toggle("on", c.dataset.mf === U.mf)); drawToday(); };
     const body = $("#tdBody");
     body.onclick = e => {
       const b = e.target.closest("[data-td]");
       if (b) { const [a, t] = b.dataset.td.split(":"); return tdAct(a, t); }
       const nx = e.target.closest("[data-nx]");
       if (nx) return markNext(nx.dataset.nx, drawToday);
+      const cf = e.target.closest("[data-cf]");
+      if (cf) { U.calF = cf.dataset.cf; return drawToday(); }
+      const mo = e.target.closest("[data-more]");
+      if (mo) { U.listTab = mo.dataset.more === "hWant" ? "want" : mo.dataset.more === "hCont" ? "watching" : "hist"; return go("lists"); }
+      const hc = e.target.closest(".hcard");
+      if (hc) { const it = S.items[hc.dataset.k]; if (it) openDetail(it, { refresh: drawToday }); return; }
       const r = e.target.closest(".row-item");
       if (r) { const it = U.today.histItems.find(i => i.k === r.dataset.k) || S.items[r.dataset.k]; if (it) openDetail(it, { refresh: drawToday }); }
     };
@@ -871,25 +880,34 @@
       }
       store.save();
       const ev = [];
-      tvs.forEach(i => { const t = S.tv[i.k]; if (t && t.nx && t.nx.d && t.nx.d >= today) ev.push({ it: i, date: t.nx.d, label: `T${t.nx.s}E${t.nx.e}` }); });
-      mv.forEach(i => { const d = i.date || S.cal[i.k]; if (d && d >= today) ev.push({ it: i, date: d, label: "Estreia do filme" }); });
+      tvs.forEach(i => {
+        const t = S.tv[i.k];
+        if (t && t.nx && t.nx.d && t.nx.d >= today) {
+          const cnt = ((t.sn || []).find(x => x[0] === t.nx.s) || [])[1];
+          ev.push({ it: i, date: t.nx.d, label: `T${t.nx.s}E${t.nx.e}`, kind: t.nx.e === 1 ? "Estreia" : (cnt && t.nx.e === cnt ? "Final" : "Episódio") });
+        }
+      });
+      mv.forEach(i => { const d = i.date || S.cal[i.k]; if (d && d >= today) ev.push({ it: i, date: d, label: "Filme", kind: "Estreia" }); });
       ev.sort((a, b) => a.date.localeCompare(b.date));
-      U.cal.ev = ev.slice(0, 8); U.cal.at = Date.now();
+      U.cal.ev = ev.slice(0, 24); U.cal.at = Date.now();
     } catch (e) { /* sem internet: mantém o que tinha */ }
     U.cal.loading = false;
     if (U.tab === "today") drawToday();
   }
   function calHTML() {
-    const head = `<div class="section-h"><h2>Calendário</h2></div>`;
-    if (U.cal.loading && !U.cal.ev.length) return head + `<div style="display:grid;place-items:center;padding:16px"><div class="spinner"></div></div>`;
-    if (!U.cal.ev.length) return head + `<p class="muted small" style="margin:0 0 20px">Nada previsto para o que você acompanha. Aparecem aqui os próximos episódios das séries que você segue e as estreias dos filmes em Quero ver.</p>`;
+    const f = U.calF || "all";
+    const chips = `<div class="chips" style="margin-bottom:10px">${[["all", "Todos"], ["Estreia", "Estreia"], ["Final", "Final"]].map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-cf="${k}">${n}</button>`).join("")}</div>`;
+    const head = `<div class="hhead"><h2>Calendário</h2></div>`;
+    if (U.cal.loading && !U.cal.ev.length) return `<section class="hsec">${head}<div style="display:grid;place-items:center;padding:16px"><div class="spinner"></div></div></section>`;
+    if (!U.cal.ev.length) return `<section class="hsec">${head}<p class="muted small" style="margin:0">Nada previsto para o que você acompanha. Aparecem aqui os próximos episódios das séries que você segue e as estreias dos filmes em Quero ver.</p></section>`;
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-    return head + `<div class="list" style="margin-bottom:22px">${U.cal.ev.map(e => {
-      const [y, m, d] = e.date.split("-").map(Number), dt = new Date(y, m - 1, d);
-      const diff = Math.round((dt - t0) / 864e5);
+    const evs = U.cal.ev.filter(e => (U.mf === "all" || e.it.type === U.mf) && (f === "all" || e.kind === f));
+    const cards = evs.map(e => {
+      const [y, m, d] = e.date.split("-").map(Number), diff = Math.round((new Date(y, m - 1, d) - t0) / 864e5);
       const when = diff === 0 ? "Hoje" : diff === 1 ? "Amanhã" : `Em ${diff} dias`;
-      return `<button class="row-item cal" data-k="${e.it.k}"><img src="${tmdb.img(e.it.poster, "w185")}" alt="" loading="lazy"><div class="body"><h3>${esc(e.it.title)}</h3><div class="meta"><span>${esc(e.label)}</span></div><div class="status">${when} · ${dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}</div></div><span class="chev">${IC.chev}</span></button>`;
-    }).join("")}</div>`;
+      return hCard(e.it, { tag: `<i class="kd ${e.kind === "Final" ? "fin" : e.kind === "Estreia" ? "est" : "ep"}"></i>${e.kind}`, meta: `${esc(e.label)} · ${when}` });
+    });
+    return `<section class="hsec">${head}${chips}${cards.length ? `<div class="hscroll">${cards.join("")}</div>` : `<p class="muted small" style="margin:0">Nada neste filtro.</p>`}</section>`;
   }
 
   function todayCard(type, it) {
@@ -923,10 +941,27 @@
     return `<div class="row-wrap">${rowHTML(it)}${ne ? `<button class="quick" data-nx="${it.k}" aria-label="Vi ${epLabel(ne)}">${IC.check}<span>Vi ${epLabel(ne)}</span></button>` : ""}</div>`;
   }
   function continueHTML() {
+    if (U.mf === "movie") return "";
     const w = Object.values(S.items).filter(i => i.status === "watching" && i.type === "tv" && store.nextEp(i.k))
-      .sort((a, b) => (b.last || b.at) - (a.last || a.at)).slice(0, 4);
-    if (!w.length) return "";
-    return `<div class="section-h" style="margin-top:0"><h2>Continue de onde parou</h2></div><div class="list" style="margin-bottom:22px">${w.map(nextRow).join("")}</div>`;
+      .sort((a, b) => (b.last || b.at) - (a.last || a.at)).slice(0, 14);
+    return hSection("hCont", "Continuar assistindo", w.map(i => {
+      const ne = store.nextEp(i.k), pr = store.progOf(i.k), left = Math.max(0, pr.total - pr.done);
+      return hCard(i, { tag: epLabel(ne), meta: `${left} restante${left === 1 ? "" : "s"}`, nx: true });
+    }), true);
+  }
+  function startHTML() {
+    const w = Object.values(S.items).filter(i => i.status === "want" && !isUnreleased(i) && (U.mf === "all" || i.type === U.mf))
+      .sort((a, b) => b.at - a.at).slice(0, 20);
+    return hSection("hWant", "Começar a assistir", w.map(i => hCard(i)), true);
+  }
+  function homeHistHTML() {
+    const seen = new Set(), cards = [];
+    S.log.filter(e => S.items[e.k] && (U.mf === "all" || S.items[e.k].type === U.mf)).sort((a, b) => b.d.localeCompare(a.d) || b.ts - a.ts).forEach(e => {
+      if (seen.has(e.k) || cards.length >= 20) return; seen.add(e.k);
+      const it = S.items[e.k];
+      cards.push(hCard(it, { tag: dayLabel(e.d), meta: e.kind === "ep" ? `T${e.s} · E${e.e}` : e.kind === "season" ? `Temporada ${e.s}` : it.type === "tv" ? "Série completa" : "Filme" }));
+    });
+    return hSection("hHist", "Histórico", cards, true);
   }
 
   function historyHTML() {
@@ -950,7 +985,10 @@
     const body = $("#tdBody"); if (!body) return;
     const day = S.daily[dayKey()] || {};
     const sk = $("#streak"); if (sk) sk.innerHTML = streakHTML();
-    body.innerHTML = continueHTML() + calHTML() + todayCard("movie", day.movie) + todayCard("tv", day.tv) + historyHTML() +
+    body.innerHTML = continueHTML() + calHTML() +
+      `<div class="section-h"><h2>Sugestão de hoje</h2></div>` +
+      (U.mf !== "tv" ? todayCard("movie", day.movie) : "") + (U.mf !== "movie" ? todayCard("tv", day.tv) : "") +
+      startHTML() + homeHistHTML() + historyHTML() +
       `<p class="note" style="margin-top:20px">A sugestão muda todo dia. A que você não viu fica em "Dias anteriores", sem contar como "não gosto".</p>`;
   }
 
@@ -1758,7 +1796,7 @@
   function hCard(it, o = {}) {
     const rec = S.items[it.k] || it;
     const meta = o.meta !== undefined ? o.meta : [it.year, it.type === "movie" && rec.rt ? fmtHM(rec.rt) : ""].filter(Boolean).join(" · ");
-    return `<button class="hcard" data-k="${it.k}"><span class="hc-img"><img src="${tmdb.img(it.poster, "w342")}" alt="" loading="lazy">${o.tag ? `<span class="hc-tag">${o.tag}</span>` : ""}</span><span class="hc-t">${esc(it.title)}</span><span class="hc-m">${meta}</span></button>`;
+    return `<button class="hcard" data-k="${it.k}"><span class="hc-img"><img src="${tmdb.img(it.poster, "w342")}" alt="" loading="lazy">${o.tag ? `<span class="hc-tag">${o.tag}</span>` : ""}${o.nx ? `<span class="hc-check" data-nx="${it.k}" role="button" aria-label="Marcar como visto">${IC.check}</span>` : ""}</span><span class="hc-t">${esc(it.title)}</span><span class="hc-m">${meta}</span></button>`;
   }
   function hSection(id, title, cards, more) {
     if (!cards.length) return "";
@@ -2128,6 +2166,7 @@
 
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.15.0", t: ["O app agora abre na tela Início, no estilo do Trakt: Continuar assistindo (com episódios restantes), Calendário com filtro Estreia e Final, Sugestão de hoje, Começar a assistir e Histórico, tudo em linhas que rolam para o lado, com filtro Tudo, Séries ou Filmes no topo.", "O antigo Início (os cartões para arrastar) agora se chama Descobrir."] },
     { v: "1.14.0", t: ["Perfil reorganizado: estatísticas do mês, do ano e total, Favoritos, Tempo de tela (7 dias e horários de pico) e Histórico em linhas que rolam para o lado. Backup, chave do TMDB e demais ajustes foram para a engrenagem no canto de cima."] },
     { v: "1.13.0", t: ["Retrospectiva: botão Compartilhar em cada tela. Gera uma imagem em tamanho de Story, pronta para o Instagram, WhatsApp ou para salvar na galeria."] },
     { v: "1.12.0", t: ["Retrospectiva: um resumo bonito do seu ano em filmes e séries (tempo assistido, gêneros, mês campeão, maior maratona e mais). Ela começa a contar em 1º de janeiro de 2027 e fica em Perfil. Em dezembro, aparece também na tela Hoje."] },
@@ -2154,12 +2193,12 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.14.0";
+  UD.VERSION = "1.15.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();
     else if (!S.onboarded) renderOnboarding();
-    else go("home");
+    else go("today");
     setTimeout(() => {
       const sp = $("#splash"); if (sp) { sp.classList.add("out"); setTimeout(() => sp.remove(), 500); }
     }, 1600);

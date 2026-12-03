@@ -49,3 +49,5 @@ Tudo fica salvo só no seu celular. Não existe servidor nem conta. A chave do T
 ## Créditos
 
 Dados e imagens do TMDB. Este app usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
+
+**Início (v1.15.0).** O app abre no Início, no estilo do Trakt, com linhas que rolam para o lado: Continuar assistindo (com episódios restantes e botão de marcar), Calendário (filtros Estreia e Final), Sugestão de hoje, Começar a assistir e Histórico. Filtro Tudo, Séries ou Filmes no topo. Os cartões de arrastar agora ficam na aba Descobrir.
