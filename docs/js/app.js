@@ -220,7 +220,7 @@
   }
   nav.addEventListener("click", e => {
     const b = e.target.closest("button[data-tab]");
-    if (b) go(b.dataset.tab);
+    if (b) { if (b.dataset.tab === "lists") U.listOpen = false; go(b.dataset.tab); }
   });
 
   /* =========================================================
@@ -839,7 +839,7 @@
       const cf = e.target.closest("[data-cf]");
       if (cf) { U.calF = cf.dataset.cf; return drawToday(); }
       const mo = e.target.closest("[data-more]");
-      if (mo) { U.listTab = mo.dataset.more === "hWant" ? "want" : mo.dataset.more === "hCont" ? "watching" : "hist"; return go("lists"); }
+      if (mo) { U.listTab = mo.dataset.more === "hWant" ? "want" : mo.dataset.more === "hCont" ? "watching" : "hist"; U.listType = U.mf !== "all" ? U.mf : (U.listTab === "watching" ? "tv" : U.listType); U.listOpen = true; return go("lists"); }
       const hc = e.target.closest(".hcard");
       if (hc) { const it = S.items[hc.dataset.k]; if (it) openDetail(it, { refresh: drawToday }); return; }
       const r = e.target.closest(".row-item");
@@ -1803,7 +1803,48 @@
     $("#hX", ov).onclick = () => closeOverlay();
   }
 
+  function listsOverview() {
+    U.lf = U.lf || "all";
+    const f = U.lf, ok = i => f === "all" || i.type === f;
+    const all = Object.values(S.items).filter(ok).sort((a, b) => (b.last || b.at) - (a.last || a.at));
+    const defs = [
+      ["lWant", "Quero ver", "want", i => i.status === "want", i => isUnreleased(i) ? "Em breve" : ""],
+      ["lWatch", "Assistindo", "watching", i => i.status === "watching" && i.type === "tv", i => { const ne = store.nextEp(i.k); return ne ? epLabel(ne) : ""; }],
+      ["lSeen", "Assistidos", "watched", i => ["liked", "disliked", "dropped"].includes(i.status), i => i.status === "liked" ? "Gostei" : i.status === "dropped" ? "Desisti" : "Não gostei"],
+      ["lDrop", "Desisti", "dropped", i => i.status === "dropped", () => ""],
+      ["lNope", "Não gostei", "nope", i => i.status === "dislike" || i.status === "disliked", () => ""]
+    ];
+    const shown = [];
+    let html = defs.map(([id, n, , fn, tg]) => {
+      const list = all.filter(fn); list.forEach(i => shown.push(i));
+      return hSection(id, `${n} <small class="cnt">${list.length}</small>`, list.slice(0, 20).map(i => hCard(i, { tag: tg(i) })), true);
+    }).join("");
+    const seen = new Set(), hc = [];
+    S.log.filter(e => S.items[e.k] && ok(S.items[e.k])).sort((a, b) => b.d.localeCompare(a.d) || b.ts - a.ts).forEach(e => {
+      if (seen.has(e.k) || hc.length >= 20) return; seen.add(e.k);
+      const it = S.items[e.k]; shown.push(it);
+      hc.push(hCard(it, { tag: dayLabel(e.d), meta: e.kind === "ep" ? `T${e.s} · E${e.e}` : e.kind === "season" ? `Temporada ${e.s}` : it.type === "tv" ? "Série completa" : "Filme" }));
+    });
+    html += hSection("lHist", "Histórico", hc, true);
+    screen.innerHTML = `
+      <div class="topbar">${WM}</div>
+      <h1>Minhas listas</h1>
+      <div class="chips" id="lf" style="margin-top:8px">${[["all", "Tudo"], ["tv", "Séries"], ["movie", "Filmes"]].map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-lf="${k}">${n}</button>`).join("")}</div>
+      <div id="lsAll">${html || `<p class="muted" style="margin-top:24px">Nada aqui ainda. Arraste cartões para a direita em Descobrir ou marque o que já assistiu.</p>`}</div>
+      <button class="btn ghost" id="impList" style="width:100%;margin:14px 0 4px">Importar lista de títulos</button>`;
+    $("#lf").onclick = e => { const b = e.target.closest("[data-lf]"); if (b) { U.lf = b.dataset.lf; listsOverview(); } };
+    $("#impList").onclick = () => openImport(renderLists);
+    const box = $("#lsAll");
+    bindH(box, shown, renderLists);
+    box.addEventListener("click", e => {
+      const mo = e.target.closest("[data-more]"); if (!mo) return;
+      const m = { lWant: "want", lWatch: "watching", lSeen: "watched", lDrop: "dropped", lNope: "nope", lHist: "hist" }[mo.dataset.more];
+      U.listTab = m; U.listType = f !== "all" ? f : (m === "watching" ? "tv" : (U.listType || "movie")); U.listOpen = true; renderLists();
+    });
+  }
+
   function renderLists() {
+    if (!U.listOpen) return listsOverview();
     U.listType = U.listType || S.type || "movie";
     if (U.listType === "movie" && U.listTab === "watching") U.listTab = "want";
     const base = Object.values(S.items).filter(i => i.type === U.listType);
@@ -1822,10 +1863,12 @@
     const items = base.filter(g.f).sort((a, b) => (b.last || b.at) - (a.last || a.at));
     screen.innerHTML = `
       <div class="topbar">${WM}</div>
-      <h1>Minhas listas</h1>
+      <button class="btn ghost" id="lsBack" style="margin:0 0 6px;padding:6px 12px">${IC.chev.replace("<svg", '<svg style="transform:rotate(180deg)"')} Listas</button>
+      <h1>${groups[U.listTab].n}</h1>
       <div class="seg" id="ltype" style="margin:10px 0 4px">${[["movie", "Filmes"], ["tv", "Séries"]].map(([k, n]) => `<button data-t="${k}" class="${k === U.listType ? "on" : ""}">${n}</button>`).join("")}</div>
       <div class="tabs" id="lt" style="margin-top:12px">${Object.entries(groups).filter(([k]) => k !== "watching" || U.listType === "tv").map(([k, v]) => `<button class="chip ${k === U.listTab ? "solid" : ""}" data-l="${k}">${v.ic.replace("<svg", '<svg width="16" height="16"')} ${v.n} (${v.c})</button>`).join("")}</div>
       <div class="list" id="ll">${U.listTab === "hist" ? histHTML(hist) : items.length ? items.map(it => U.listTab === "watching" ? nextRow(it) : U.listTab === "want" ? `<div class="row-wrap">${rowHTML(it)}${isUnreleased(it) ? `<span class="quick-ph"></span>` : `<button class="quick" data-seen="${it.k}" aria-label="Já assisti">${IC.check}<span>Assisti</span></button>`}</div>` : rowHTML(it)).join("") : `<p class="muted" style="margin-top:24px">Nada aqui ainda. ${U.listTab === "want" ? "Arraste cartões para a direita no Início." : U.listTab === "watching" ? "Abra uma série e marque os episódios que já viu." : "Marque o que já assistiu no Início ou na Busca."}</p>`}</div>${U.listTab === "want" ? `<button class="btn ghost" id="impList" style="width:100%;margin:14px 0 4px">Importar lista de títulos</button>` : ""}`;
+    $("#lsBack").onclick = () => { U.listOpen = false; renderLists(); };
     $("#ltype").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { U.listType = b.dataset.t; renderLists(); } };
     $("#lt").onclick = e => { const b = e.target.closest("[data-l]"); if (b) { U.listTab = b.dataset.l; renderLists(); } };
     const il = $("#impList"); if (il) il.onclick = () => openImport(renderLists);
@@ -1903,7 +1946,7 @@
     $("#rtCard").onclick = () => openRetro();
     $$(".pstat [data-per]").forEach(b => b.onclick = () => { U.pstat = b.dataset.per; renderProfile(); });
     bindH(screen, liked.concat(histItems), renderProfile);
-    $$(".hh-more", screen).forEach(b => b.onclick = () => { U.listTab = b.dataset.more === "pFav" ? "watched" : "hist"; go("lists"); });
+    $$(".hh-more", screen).forEach(b => b.onclick = () => { U.listTab = b.dataset.more === "pFav" ? "watched" : "hist"; U.listOpen = true; go("lists"); });
   }
 
   function openSettings() {
@@ -2221,6 +2264,7 @@
 
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.17.0", t: ["A aba Listas agora mostra Quero ver, Assistindo, Assistidos, Desisti, Não gostei e Histórico em linhas que rolam para o lado, com filtro Tudo, Séries ou Filmes. Toque no título da linha para ver a lista completa."] },
     { v: "1.16.0", t: ["A aba Lançamentos virou Em alta: linhas que rolam para o lado com Em alta esta semana, Já saiu, Mais aguardados, Novas temporadas e Populares, com filtro Tudo, Séries ou Filmes. Toque no título da linha para ver a lista completa com o streaming onde assistir.", "A Buscar ficou só com busca, temas e pessoas."] },
     { v: "1.15.0", t: ["O app agora abre na tela Início, no estilo do Trakt: Continuar assistindo (com episódios restantes), Calendário com filtro Estreia e Final, Sugestão de hoje, Começar a assistir e Histórico, tudo em linhas que rolam para o lado, com filtro Tudo, Séries ou Filmes no topo.", "O antigo Início (os cartões para arrastar) agora se chama Descobrir."] },
     { v: "1.14.0", t: ["Perfil reorganizado: estatísticas do mês, do ano e total, Favoritos, Tempo de tela (7 dias e horários de pico) e Histórico em linhas que rolam para o lado. Backup, chave do TMDB e demais ajustes foram para a engrenagem no canto de cima."] },
@@ -2249,7 +2293,7 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.16.0";
+  UD.VERSION = "1.17.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();

@@ -664,3 +664,5 @@ select.sel {
 .chips { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 4px; }
 
 #hotBody .hsec:first-child { margin-top: 8px; }
+
+.cnt { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 4px; }

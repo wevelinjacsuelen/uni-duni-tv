@@ -53,3 +53,5 @@ Dados e imagens do TMDB. Este app usa a API do TMDB, mas não é endossado nem c
 **Início (v1.15.0).** O app abre no Início, no estilo do Trakt, com linhas que rolam para o lado: Continuar assistindo (com episódios restantes e botão de marcar), Calendário (filtros Estreia e Final), Sugestão de hoje, Começar a assistir e Histórico. Filtro Tudo, Séries ou Filmes no topo. Os cartões de arrastar agora ficam na aba Descobrir.
 
 **Em alta (v1.16.0).** A antiga aba Lançamentos virou Em alta, com linhas horizontais (Em alta esta semana, Já saiu, Mais aguardados, Novas temporadas, Populares) e filtro Tudo, Séries ou Filmes. Tocar no título de Já saiu, Mais aguardados ou Novas temporadas abre a lista completa com streaming no Brasil. A Buscar ficou só com busca, temas e pessoas.
+
+**Listas (v1.17.0).** A aba Listas abre com linhas horizontais (Quero ver, Assistindo, Assistidos, Desisti, Não gostei, Histórico) e filtro Tudo, Séries ou Filmes. Tocar no título da linha abre a lista completa de antes, com botão para voltar.
