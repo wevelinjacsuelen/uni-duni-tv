@@ -662,3 +662,5 @@ select.sel {
 .hc-tag { display: inline-flex; align-items: center; gap: 5px; }
 .kd { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #7ee787; } .kd.fin { background: #ff6b6b; } .kd.ep { background: var(--sky); }
 .chips { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 4px; }
+
+#hotBody .hsec:first-child { margin-top: 8px; }

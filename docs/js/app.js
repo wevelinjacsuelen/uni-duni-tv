@@ -1142,11 +1142,9 @@
     if (!q.trim()) {
       box.innerHTML = `${shortcutsHTML()}
         <div class="section-h"><h2>Temas populares</h2></div>
-        <div class="chips wrap" id="pop">${UD.POPULAR_THEMES.map(t => `<button class="chip" data-pt="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-        <div id="trend"></div>`;
+        <div class="chips wrap" id="pop">${UD.POPULAR_THEMES.map(t => `<button class="chip" data-pt="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
       bindShortcuts($(".shortcuts", box));
       $("#pop").onclick = onThemeChip;
-      drawTrend(seq);
       return;
     }
 
@@ -1184,26 +1182,6 @@
     } catch (e) {
       if (seq === U.search.seq) $("#titles").innerHTML = `<p class="err">${esc(e.message)}</p>`;
     }
-  }
-
-  /* ---------- em alta (o que está bombando no TMDB esta semana) ---------- */
-  async function drawTrend(seq) {
-    const box = $("#trend"); if (!box) return;
-    box.innerHTML = `<div style="display:grid;place-items:center;padding:24px"><div class="spinner"></div></div>`;
-    let rows;
-    try {
-      rows = await Promise.all(["movie", "tv"].map(async t => tmdb.list(await tmdb.get(`/trending/${t}/week`), t).filter(i => i.poster && !S.items[i.k] && !engine.seen(i.k)).slice(0, 14)));
-    } catch (e) { if (seq === U.search.seq && $("#trend")) $("#trend").innerHTML = ""; return; }
-    if (seq !== U.search.seq || !$("#trend")) return;
-    const all = rows[0].concat(rows[1]);
-    const strip = (title, items) => items.length ? `<div class="section-h"><h2>${title}</h2></div><div class="sim-row">${items.map(it => `<button class="sim-card" data-k="${it.k}"><img src="${tmdb.img(it.poster, "w342")}" alt="" loading="lazy"><div class="cap"><b>${esc(it.title)}</b><span>${it.vote ? "★ " + String(it.vote.toFixed(1)).replace(".", ",") : ""}</span></div></button>`).join("")}</div>` : "";
-    const t = $("#trend");
-    t.innerHTML = strip("Filmes em alta", rows[0]) + strip("Séries em alta", rows[1]);
-    t.onclick = e => {
-      const c = e.target.closest(".sim-card"); if (!c) return;
-      const it = all.find(i => i.k === c.dataset.k);
-      if (it) openDetail(it, { refresh: () => drawSearch(), onRated: rateSimilar });
-    };
   }
 
   async function onThemeChip(e) {
@@ -1552,18 +1530,95 @@
       if (same()) lnDraw();
     }
   }
+  /* ---------- em alta (linhas horizontais) ---------- */
+  U.hot = U.hot || { at: 0, trend: [], pop: [] };
+  const hotOk = it => { const r = S.items[it.k]; return !(r && ["disliked", "dislike"].includes(r.status)) && !S.skips[it.k]; };
+  function hotTag(it, when) {
+    if (it.season) return `T${it.season}`;
+    if (!when) return "";
+    const d = it.sdate || it.date; if (!d) return "";
+    const diff = Math.round((new Date(d + "T12:00:00") - new Date(dayKey() + "T12:00:00")) / 864e5);
+    if (when === "out") return diff >= -14 ? "Novo" : "";
+    return diff <= 0 ? "Hoje" : diff === 1 ? "Amanhã" : diff <= 30 ? `Em ${diff} dias` : "";
+  }
+  function hotList(when) {
+    const L = U.ln, f = U.hf, types = f === "all" ? ["movie", "tv"] : [f];
+    let out = [];
+    types.forEach(t => { const d = L.data[t + when]; if (d) out = out.concat(d.items); });
+    out = out.filter(hotOk);
+    if (when === "out") out.sort((a, b) => (a.date < b.date ? 1 : -1)); else out.sort((a, b) => (b.pop || 0) - (a.pop || 0));
+    return out.slice(0, 20);
+  }
+  function hotDraw() {
+    const box = $("#hotBody"); if (!box) return;
+    const L = U.ln, H = U.hot, f = U.hf, shown = [];
+    const sec = (id, title, items, when, more) => {
+      items = items.filter(hotOk); items.forEach(i => shown.push(i));
+      return hSection(id, title, items.map(i => hCard(i, { tag: hotTag(i, when), meta: i.season ? `Temporada ${i.season}` : [i.year, i.type === "tv" ? "Série" : "Filme"].filter(Boolean).join(" · ") })), more);
+    };
+    const mix = type => ["movie", "tv"].filter(t => f === "all" || f === t).map(t => H[type].filter(i => i.type === t));
+    const inter = lists => { const o = [], n = Math.max(...lists.map(l => l.length), 0); for (let i = 0; i < n; i++) lists.forEach(l => { if (l[i]) o.push(l[i]); }); return o; };
+    const seasons = f === "movie" ? [] : ["out", "soon"].flatMap(w => L.seasons[w] || []).filter(hotOk).sort((a, b) => (a.sdate < b.sdate ? -1 : 1)).slice(0, 20);
+    const html = sec("hTrend", "Em alta esta semana", inter(mix("trend")).slice(0, 20), "") +
+      sec("hOut", "Já saiu", hotList("out"), "out", true) +
+      sec("hSoon", "Mais aguardados", hotList("soon"), "soon", true) +
+      sec("hSeas", "Novas temporadas", seasons, "soon", f !== "movie") +
+      sec("hPop", "Populares", inter(mix("pop")).slice(0, 20), "");
+    box.innerHTML = html || `<div style="display:grid;place-items:center;padding:40px"><div class="spinner"></div></div>`;
+    bindH(box, shown, hotDraw);
+    box.onclick = e => {
+      const mo = e.target.closest("[data-more]"); if (!mo) return;
+      const id = mo.dataset.more;
+      if (id === "hSeas") return renderLaunchAll("tv", "soon");
+      renderLaunchAll(f === "all" ? "movie" : f, id === "hOut" ? "out" : "soon");
+    };
+  }
+  async function hotFetch() {
+    const L = U.ln = U.ln || { type: "movie", when: "out", prov: "", data: {}, seasons: {} }, H = U.hot;
+    const same = () => U.tab === "launch" && $("#hotBody");
+    const jobs = [];
+    if (!H.at || Date.now() - H.at > 20 * 60e3) {
+      H.at = Date.now();
+      jobs.push(Promise.all(["movie", "tv"].map(async t => {
+        const ok = i => i.poster && !S.items[i.k] && !engine.seen(i.k);
+        const [tr, po] = await Promise.all([tmdb.get(`/trending/${t}/week`).catch(() => null), tmdb.get(`/${t}/popular`, { region: "BR" }).catch(() => null)]);
+        if (!tr && !po) H.at = 0;
+        if (tr) H.trend = H.trend.filter(i => i.type !== t).concat(tmdb.list(tr, t).filter(ok));
+        if (po) H.pop = H.pop.filter(i => i.type !== t).concat(tmdb.list(po, t).filter(ok));
+      })).then(() => same() && hotDraw()));
+    }
+    ["movie", "tv"].forEach(t => ["out", "soon"].forEach(w => jobs.push(lnLoad(t, w).then(() => same() && hotDraw()))));
+    ["out", "soon"].forEach(w => jobs.push(lnSeasons(w).then(() => same() && hotDraw())));
+    await Promise.all(jobs);
+  }
   function renderLaunch() {
-    const L = U.ln = U.ln || { type: "movie", when: "out", prov: "", data: {}, seasons: {} };
+    U.hf = U.hf || "all";
+    U.ln = U.ln || { type: "movie", when: "out", prov: "", data: {}, seasons: {} };
     screen.innerHTML = `
       <div class="topbar">${WM}</div>
+      <h1>Em alta</h1>
+      <div class="chips" id="hf" style="margin-top:8px">${[["all", "Tudo"], ["tv", "Séries"], ["movie", "Filmes"]].map(([k, n]) => `<button class="chip ${U.hf === k ? "on" : ""}" data-hf="${k}">${n}</button>`).join("")}</div>
+      <div id="hotBody"></div>
+      <p class="muted" style="font-size:12px;margin:14px 0 4px">Onde assistir (ao tocar em Já saiu): dados do JustWatch, via TMDB. Pode faltar título ou estar desatualizado.</p>`;
+    $("#hf").onclick = e => { const b = e.target.closest("[data-hf]"); if (!b) return; U.hf = b.dataset.hf; $$("#hf .chip").forEach(c => c.classList.toggle("on", c.dataset.hf === U.hf)); hotDraw(); };
+    hotDraw(); hotFetch();
+  }
+
+  function renderLaunchAll(type, when) {
+    const L = U.ln = U.ln || { type: "movie", when: "out", prov: "", data: {}, seasons: {} };
+    if (type) { L.type = type; L.when = when; L.prov = ""; }
+    screen.innerHTML = `
+      <div class="topbar">${WM}</div>
+      <button class="btn ghost" id="lnBack" style="margin:0 0 6px;padding:6px 12px">${IC.chev.replace("<svg", '<svg style="transform:rotate(180deg)"')} Em alta</button>
       <h1>Lançamentos</h1>
       <div class="seg" id="lnT" style="margin:8px 0">${[["movie", "Filmes"], ["tv", "Séries"]].map(([k, n]) => `<button data-t="${k}" class="${k === L.type ? "on" : ""}">${n}</button>`).join("")}</div>
       <div class="seg" id="lnW" style="margin:0 0 8px">${[["out", "Já saiu"], ["soon", "Em breve"]].map(([k, n]) => `<button data-w="${k}" class="${k === L.when ? "on" : ""}">${n}</button>`).join("")}</div>
       <div class="chips" id="lnP"></div>
       <div id="lnL"></div>
       <p class="muted" style="font-size:12px;margin:14px 0 4px">Onde assistir: dados do JustWatch, via TMDB. Pode faltar título ou estar desatualizado.</p>`;
-    $("#lnT").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; L.type = b.dataset.t; L.prov = ""; renderLaunch(); };
-    $("#lnW").onclick = e => { const b = e.target.closest("[data-w]"); if (!b) return; L.when = b.dataset.w; L.prov = ""; renderLaunch(); };
+    $("#lnBack").onclick = () => renderLaunch();
+    $("#lnT").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; L.type = b.dataset.t; L.prov = ""; renderLaunchAll(); };
+    $("#lnW").onclick = e => { const b = e.target.closest("[data-w]"); if (!b) return; L.when = b.dataset.w; L.prov = ""; renderLaunchAll(); };
     $("#lnP").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; L.prov = b.dataset.p; lnDraw(); };
     lnFetch();
   }
@@ -2166,6 +2221,7 @@
 
   /* ---------- novidades da versão ---------- */
   const NEWS = [
+    { v: "1.16.0", t: ["A aba Lançamentos virou Em alta: linhas que rolam para o lado com Em alta esta semana, Já saiu, Mais aguardados, Novas temporadas e Populares, com filtro Tudo, Séries ou Filmes. Toque no título da linha para ver a lista completa com o streaming onde assistir.", "A Buscar ficou só com busca, temas e pessoas."] },
     { v: "1.15.0", t: ["O app agora abre na tela Início, no estilo do Trakt: Continuar assistindo (com episódios restantes), Calendário com filtro Estreia e Final, Sugestão de hoje, Começar a assistir e Histórico, tudo em linhas que rolam para o lado, com filtro Tudo, Séries ou Filmes no topo.", "O antigo Início (os cartões para arrastar) agora se chama Descobrir."] },
     { v: "1.14.0", t: ["Perfil reorganizado: estatísticas do mês, do ano e total, Favoritos, Tempo de tela (7 dias e horários de pico) e Histórico em linhas que rolam para o lado. Backup, chave do TMDB e demais ajustes foram para a engrenagem no canto de cima."] },
     { v: "1.13.0", t: ["Retrospectiva: botão Compartilhar em cada tela. Gera uma imagem em tamanho de Story, pronta para o Instagram, WhatsApp ou para salvar na galeria."] },
@@ -2193,7 +2249,7 @@
   /* =========================================================
      INÍCIO DO APP
      ========================================================= */
-  UD.VERSION = "1.15.0";
+  UD.VERSION = "1.16.0";
   function start() {
     const sv = $("#spVer"); if (sv) sv.textContent = "versão " + UD.VERSION;
     if (!S.apiKey) renderWelcome();
